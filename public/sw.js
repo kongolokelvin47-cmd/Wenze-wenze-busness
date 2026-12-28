@@ -1,4 +1,4 @@
-const CACHE_NAME = "wenze-pwa-v1";
+const CACHE_NAME = "wenze-pwa-v2";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -11,8 +11,9 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .catch(() => {})
+      .then((cache) =>
+        Promise.allSettled(APP_SHELL.map((asset) => cache.add(asset)))
+      )
   );
   self.skipWaiting();
 });
@@ -52,13 +53,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation HTML : Network-First avec repli cache / accueil
+  // Navigation HTML : Network-First avec repli cache / accueil uniquement si réponse OK
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return response;
         })
         .catch(async () => {
