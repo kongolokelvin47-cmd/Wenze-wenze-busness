@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+:root {
+  --wenze-violet: #6C3CE0;
+  --wenze-violet-dark: #2E1065;
+  --wenze-amber: #F59E0B;
+  --wenze-bg: #F8F7FC;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--wenze-bg);
+  color: #111827;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
