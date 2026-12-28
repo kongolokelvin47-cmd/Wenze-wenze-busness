@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import React from "react";
+import "./globals.css";
+import { PwaRegister } from "./components/PwaRegister";
 
 export const viewport: Viewport = {
   themeColor: "#6C3CE0",
@@ -21,3 +24,18 @@ export const metadata: Metadata = {
     apple: "/icons/icon-192.png",
   },
 };
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="fr">
+      <body className="bg-[#F8F7FC] text-gray-900 antialiased">
+        {children}
+        <PwaRegister />
+      </body>
+    </html>
+  );
+}
