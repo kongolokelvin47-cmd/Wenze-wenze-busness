@@ -1,25 +1,27 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import "server-only";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-let cachedClient: SupabaseClient | null = null;
+let cachedAdminClient: SupabaseClient | null = null;
 
 export function getSupabaseServerClient(): SupabaseClient {
-  if (cachedClient) return cachedClient;
+  if (cachedAdminClient) return cachedAdminClient;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url) {
-    throw new Error('Missing Supabase URL env var (NEXT_PUBLIC_SUPABASE_URL or SUPABASE_URL).');
+    throw new Error(
+      "Missing Supabase URL env var (NEXT_PUBLIC_SUPABASE_URL or SUPABASE_URL)."
+    );
   }
-  if (!key) {
-    throw new Error('Missing Supabase key env var (SUPABASE_SERVICE_ROLE_KEY or anon key).');
+  if (!serviceRoleKey) {
+    throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY env var.");
   }
 
-  cachedClient = createClient(url, key, {
-    auth: { persistSession: false },
+  cachedAdminClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  return cachedClient;
+  return cachedAdminClient;
 }
