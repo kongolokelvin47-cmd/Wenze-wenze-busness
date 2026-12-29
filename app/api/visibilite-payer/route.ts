@@ -1,10 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+export const dynamic = "force-dynamic";
+
+let cachedSupabaseAdmin: SupabaseClient | null = null;
+
+function getSupabaseAdmin(): SupabaseClient {
+  if (cachedSupabaseAdmin) return cachedSupabaseAdmin;
+
+  const url =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      "Configuration Supabase manquante (URL ou SUPABASE_SERVICE_ROLE_KEY)."
+    );
+  }
+
+  cachedSupabaseAdmin = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  return cachedSupabaseAdmin;
+}
 
 const FORMULES_AUTORISEES: Record<
   string,
@@ -17,10 +36,20 @@ const FORMULES_AUTORISEES: Record<
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "JSON invalide." },
+        { status: 400 }
+      );
+    }
+
     const boutiqueId = String(body?.boutiqueId || "").trim();
     const formule = String(body?.formule || "").trim();
-    const referencePaiement = String(body?.referencePaiement || "").trim() || null;
+    const referencePaiement =
+      String(body?.referencePaiement || "").trim() || null;
 
     if (!boutiqueId || !FORMULES_AUTORISEES[formule]) {
       return NextResponse.json(
@@ -29,21 +58,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const supabaseAdmin = getSupabaseAdmin();
     const { montantUSD, dureeJours } = FORMULES_AUTORISEES[formule];
 
     // 1. Récupérer la boutique et le taux officiel depuis Supabase
-    const [{ data: boutique, error: errBtq }, { data: cfg }] = await Promise.all([
-      supabaseAdmin
-        .from("boutiques")
-        .select("id, owner_id, ambassadeur_id, superviseur_id, nom")
-        .eq("id", boutiqueId)
-        .single(),
-      supabaseAdmin
-        .from("config_plateforme")
-        .select("taux_cdf_usd, commission_ambassadeur_pct")
-        .eq("id", 1)
-        .single(),
-    ]);
+    const [{ data: boutique, error: errBtq }, { data: cfg }] =
+      await Promise.all([
+        supabaseAdmin
+          .from("boutiques")
+          .select("id, owner_id, ambassadeur_id, superviseur_id, nom")
+          .eq("id", boutiqueId)
+          .single(),
+        supabaseAdmin
+          .from("config_plateforme")
+          .select("taux_cdf_usd, commission_ambassadeur_pct")
+          .eq("id", 1)
+          .single(),
+      ]);
 
     if (errBtq || !boutique) {
       return NextResponse.json(
@@ -56,7 +87,9 @@ export async function POST(req: NextRequest) {
     const tauxCommissionPct = Number(cfg?.commission_ambassadeur_pct || 10);
 
     const now = new Date();
-    const expireAt = new Date(now.getTime() + dureeJours * 24 * 60 * 60 * 1000);
+    const expireAt = new Date(
+      now.getTime() + dureeJours * 24 * 60 * 60 * 1000
+    );
 
     // 2. Créer l'abonnement de visibilité
     // Si vous intégrez un webhook Mobile Money, passez statut à 'EN_ATTENTE' puis 'PAYE' après confirmation.
@@ -69,7 +102,7 @@ export async function POST(req: NextRequest) {
         formule,
         montant_usd: montantUSD,
         taux_cdf: tauxCDF,
-        statut: referencePaiement ? "EN_ATTENTE" : "EN_ATTENTE",
+        statut: "EN_ATTENTE",
         reference_paiement: referencePaiement,
         debut_at: now.toISOString(),
         expire_at: expireAt.toISOString(),
@@ -91,16 +124,22 @@ export async function POST(req: NextRequest) {
       );
       const periodeMois = now.toISOString().slice(0, 7); // ex: "2026-12"
 
-      await supabaseAdmin.from("commissions_ambassadeurs").insert({
-        ambassadeur_id: boutique.ambassadeur_id,
-        superviseur_id: boutique.superviseur_id,
-        boutique_id: boutique.id,
-        abonnement_id: abo.id,
-        taux_commission_pct: tauxCommissionPct,
-        montant_commission_usd: montantCommissionUSD,
-        statut: "EN_ATTENTE",
-        periode_mois: periodeMois,
-      });
+      const { error: errCom } = await supabaseAdmin
+        .from("commissions_ambassadeurs")
+        .insert({
+          ambassadeur_id: boutique.ambassadeur_id,
+          superviseur_id: boutique.superviseur_id,
+          boutique_id: boutique.id,
+          abonnement_id: abo.id,
+          taux_commission_pct: tauxCommissionPct,
+          montant_commission_usd: montantCommissionUSD,
+          statut: "EN_ATTENTE",
+          periode_mois: periodeMois,
+        });
+
+      if (errCom) {
+        console.error("Erreur insertion commission ambassadeur:", errCom);
+      }
     }
 
     return NextResponse.json({
@@ -111,10 +150,11 @@ export async function POST(req: NextRequest) {
       montantCDF: abo.montant_cdf,
       expireAt: abo.expire_at,
     });
-  } catch {
+  } catch (err) {
+    console.error("Erreur /api/visibilite-payer:", err);
     return NextResponse.json(
-      { ok: false, error: "Requête invalide." },
-      { status: 400 }
+      { ok: false, error: "Erreur interne du serveur." },
+      { status: 500 }
     );
   }
 }
