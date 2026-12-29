@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   normalizeTypeCompte,
   peutVoirOffresGros,
@@ -11,10 +11,21 @@ import {
 import { formatCDF, formatUSD, buildWhatsAppUrl } from "@/lib/format";
 import { BottomNav } from "../../components/BottomNav";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient | null {
+  if (supabaseClient) return supabaseClient;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return null;
+  }
+
+  supabaseClient = createClient(url, anonKey);
+  return supabaseClient;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +63,12 @@ export default function FavorisPage() {
     let active = true;
 
     async function chargerFavoris() {
+      const supabase = getSupabase();
+      if (!supabase) {
+        if (active) setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
         const [{ data: cfg }, { data: authData }] = await Promise.all([
@@ -122,6 +139,9 @@ export default function FavorisPage() {
 
   const retirerFavori = async (annonceId: string) => {
     if (!userId || removingId) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+
     setRemovingId(annonceId);
     try {
       const { error } = await supabase
