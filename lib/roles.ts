@@ -60,7 +60,12 @@ export const CATEGORIES_BOUTIQUES: Array<{
 ];
 
 export function normalizeTypeCompte(raw?: string | null): TypeCompte {
-  const val = String(raw || "").trim().toLowerCase();
+  const val = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
   if (val.includes("gros")) return "grossiste";
   if (val.includes("prestataire") || val.includes("service")) return "prestataire";
   if (val.includes("detail") || val.includes("vendeur") || val.includes("boutique")) {
