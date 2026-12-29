@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   CATEGORIES_BOUTIQUES,
   TYPES_COMPTE_META,
@@ -12,10 +12,21 @@ import {
 } from "@/lib/roles";
 import { BottomNav } from "../components/BottomNav";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient | null {
+  if (supabaseClient) return supabaseClient;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return null;
+  }
+
+  supabaseClient = createClient(url, anonKey);
+  return supabaseClient;
+}
 
 const COMMUNES_KINSHASA = [
   "Bandalungwa", "Barumbu", "Bumbu", "Gombe", "Kalamu", "Kasa-Vubu",
@@ -51,6 +62,12 @@ export default function ProfilPage() {
     let active = true;
 
     async function chargerProfil() {
+      const supabase = getSupabase();
+      if (!supabase) {
+        if (active) setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
         const {
@@ -116,6 +133,12 @@ export default function ProfilPage() {
   const sauvegarderProfilEtBoutique = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId || saving) return;
+    const supabase = getSupabase();
+    if (!supabase) {
+      setErreur("Configuration Supabase manquante.");
+      return;
+    }
+
     setSaving(true);
     setErreur("");
     setMessage("");
@@ -196,7 +219,10 @@ export default function ProfilPage() {
   };
 
   const deconnexion = async () => {
-    await supabase.auth.signOut();
+    const supabase = getSupabase();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     await fetch("/api/dg-login", { method: "DELETE" }).catch(() => {});
     router.replace("/connexion");
     router.refresh();
