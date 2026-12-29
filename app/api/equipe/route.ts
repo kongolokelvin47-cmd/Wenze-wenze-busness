@@ -2,12 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 
+export const dynamic = "force-dynamic";
+
 const COOKIE_NAME = "wenze_dg_session";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    return null;
+  }
+
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 function verifyDgCookie(req: NextRequest): boolean {
   const secret = process.env.DG_SESSION_SECRET || "";
@@ -29,7 +39,11 @@ function verifyDgCookie(req: NextRequest): boolean {
 
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    return parsed?.role === "dg" && typeof parsed?.exp === "number" && parsed.exp > Date.now();
+    return (
+      parsed?.role === "dg" &&
+      typeof parsed?.exp === "number" &&
+      parsed.exp > Date.now()
+    );
   } catch {
     return false;
   }
@@ -40,6 +54,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "Session DG requise." },
       { status: 401 }
+    );
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { ok: false, error: "Configuration serveur Supabase incomplète." },
+      { status: 500 }
     );
   }
 
@@ -64,6 +86,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "Session DG requise." },
       { status: 401 }
+    );
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { ok: false, error: "Configuration serveur Supabase incomplète." },
+      { status: 500 }
     );
   }
 
@@ -92,7 +122,6 @@ export async function POST(req: NextRequest) {
 
     let userId: string | null = null;
 
-    // 1. Création d'un utilisateur Auth si email fourni (sinon rattachement à un profil existant)
     if (email) {
       const { data: createdAuth, error: errAuth } =
         await supabaseAdmin.auth.admin.createUser({
@@ -118,7 +147,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Upsert du profil hiérarchique dans `profiles`
     const { data: profil, error: errProf } = await supabaseAdmin
       .from("profiles")
       .upsert({
