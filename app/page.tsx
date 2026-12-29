@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   CATEGORIES_BOUTIQUES,
   normalizeTypeCompte,
@@ -12,10 +12,21 @@ import {
 import { formatCDF, formatUSD, buildWhatsAppUrl } from "@/lib/format";
 import { BottomNav } from "./components/BottomNav";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient | null {
+  if (supabaseClient) return supabaseClient;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return null;
+  }
+
+  supabaseClient = createClient(url, anonKey);
+  return supabaseClient;
+}
 
 const COMMUNES_KINSHASA = [
   "Bandalungwa", "Barumbu", "Bumbu", "Gombe", "Kalamu", "Kasa-Vubu",
@@ -49,6 +60,12 @@ export default function HomePage() {
     let active = true;
 
     async function chargerDonnees() {
+      const supabase = getSupabase();
+      if (!supabase) {
+        if (active) setLoading(false);
+        return;
+      }
+
       setLoading(true);
       try {
         // 1. Session & profil connecté
@@ -171,6 +188,9 @@ export default function HomePage() {
 
   const toggleFavori = async (annonceId: string) => {
     if (!profil?.id) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+
     const deja = favorisIds.includes(annonceId);
     if (deja) {
       setFavorisIds((prev) => prev.filter((id) => id !== annonceId));
