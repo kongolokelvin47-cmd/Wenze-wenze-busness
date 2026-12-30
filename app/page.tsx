@@ -17,8 +17,8 @@ let supabaseClient: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient | null {
   if (supabaseClient) return supabaseClient;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!url || !anonKey) {
     return null;
@@ -55,7 +55,6 @@ export default function HomePage() {
   const [categorie, setCategorie] = useState("all");
   const [modalCat, setModalCat] = useState(false);
 
-  // Chargement initial depuis Supabase uniquement
   useEffect(() => {
     let active = true;
 
@@ -68,7 +67,6 @@ export default function HomePage() {
 
       setLoading(true);
       try {
-        // 1. Session & profil connecté
         const {
           data: { user },
         } = await supabase.auth.getUser();
@@ -79,14 +77,14 @@ export default function HomePage() {
               .from("profiles")
               .select("id, role, type_compte, commune")
               .eq("id", user.id)
-              .single(),
+              .maybeSingle(),
             supabase
               .from("favoris")
               .select("annonce_id")
               .eq("user_id", user.id),
           ]);
 
-          if (prof) {
+          if (prof && active) {
             setProfil({
               id: prof.id,
               role: prof.role,
@@ -94,14 +92,13 @@ export default function HomePage() {
               commune: prof.commune || "Kinshasa",
             });
           }
-          if (Array.isArray(favs)) {
+          if (Array.isArray(favs) && active) {
             setFavorisIds(favs.map((f) => String(f.annonce_id)));
           }
         }
 
-        // 2. Config plateforme (taux CDF officiel), Boutiques actives et Annonces actives
         const [{ data: cfg }, { data: btqs }, { data: anns }] = await Promise.all([
-          supabase.from("config_plateforme").select("taux_cdf_usd").eq("id", 1).single(),
+          supabase.from("config_plateforme").select("taux_cdf_usd").eq("id", 1).maybeSingle(),
           supabase
             .from("boutiques")
             .select("id, nom, categorie, commune, logo_url, whatsapp, est_verifiee")
@@ -125,6 +122,11 @@ export default function HomePage() {
         if (cfg?.taux_cdf_usd) setTauxCDF(Number(cfg.taux_cdf_usd));
         setBoutiques(btqs || []);
         setAnnonces(anns || []);
+      } catch {
+        if (active) {
+          setBoutiques([]);
+          setAnnonces([]);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -139,7 +141,6 @@ export default function HomePage() {
   const typeCompte: TypeCompte = profil?.type_compte || "acheteur";
   const autoriseGros = peutVoirOffresGros(typeCompte, profil?.role);
 
-  // Filtrage métier strict selon le rôle, la zone, le pôle et la recherche
   const annoncesFiltrees = useMemo(() => {
     return annonces.filter((a) => {
       if (!autoriseGros && a.type_offre === "gros") return false;
@@ -210,7 +211,6 @@ export default function HomePage() {
   return (
     <div className="min-h-dvh bg-[#F8F7FC] pb-20 text-gray-900">
       <div className="max-w-[460px] mx-auto px-3.5 pt-3 space-y-4">
-        {/* 1. HEADER */}
         <header className="flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-[#6C3CE0] text-white font-black flex items-center justify-center">
@@ -244,7 +244,6 @@ export default function HomePage() {
           </div>
         </header>
 
-        {/* 2. BARRE DE RECHERCHE + ZONE */}
         <div className="space-y-2">
           <div className="flex items-center bg-white border border-gray-200 rounded-full overflow-hidden shadow-2xs">
             <input
@@ -290,7 +289,6 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* 3. BANNIÈRE HÉRO */}
         <section
           className="rounded-2xl p-4 text-white space-y-2 shadow-sm"
           style={{
@@ -309,7 +307,6 @@ export default function HomePage() {
           </Link>
         </section>
 
-        {/* 4. LES 3 PÔLES / MARCHÉS */}
         <section className="grid grid-cols-3 gap-2">
           <button
             type="button"
@@ -369,7 +366,6 @@ export default function HomePage() {
           </button>
         </section>
 
-        {/* 5. WENZE VIDÉO */}
         {videos.length > 0 && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
@@ -407,7 +403,6 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* 6. VENTES FLASH */}
         {ventesFlash.length > 0 && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
@@ -456,7 +451,6 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* 7. BOUTIQUES POPULAIRES (données réelles uniquement) */}
         {boutiques.length > 0 && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
@@ -503,7 +497,6 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* 8. RECOMMANDÉ POUR VOUS */}
         {recommandations.length > 0 && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
@@ -582,7 +575,6 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* 9. BANNIÈRE BOOST VISIBILITÉ (Monétisation sans commission sur vente) */}
         <section
           className="rounded-2xl p-4 text-white flex items-center justify-between gap-3"
           style={{
@@ -604,7 +596,6 @@ export default function HomePage() {
           <span className="text-3xl">📢</span>
         </section>
 
-        {/* État vide ou chargement propre */}
         {!loading && annoncesFiltrees.length === 0 && (
           <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center space-y-2">
             <p className="text-2xl">🛍️</p>
@@ -618,7 +609,6 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* MODALE CATÉGORIES */}
       {modalCat && (
         <div
           className="fixed inset-0 z-50 bg-black/50 flex items-end justify-center p-3"
