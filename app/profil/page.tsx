@@ -17,8 +17,8 @@ let supabaseClient: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient | null {
   if (supabaseClient) return supabaseClient;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!url || !anonKey) {
     return null;
@@ -40,6 +40,7 @@ export default function ProfilPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [configManquante, setConfigManquante] = useState(false);
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState("");
 
@@ -64,10 +65,14 @@ export default function ProfilPage() {
     async function chargerProfil() {
       const supabase = getSupabase();
       if (!supabase) {
-        if (active) setLoading(false);
+        if (active) {
+          setConfigManquante(true);
+          setLoading(false);
+        }
         return;
       }
 
+      setConfigManquante(false);
       setLoading(true);
       try {
         const {
@@ -145,23 +150,17 @@ export default function ProfilPage() {
 
     try {
       const roleCible =
-        roleSysteme === "dg"
-          ? "dg"
-          : estPro
-          ? "boutique"
-          : "client";
+        roleSysteme === "dg" ? "dg" : estPro ? "boutique" : "client";
 
-      const { error: errProf } = await supabase
-        .from("profiles")
-        .upsert({
-          id: userId,
-          role: roleCible,
-          type_compte: typeCompte,
-          nom_complet: nomComplet.trim(),
-          telephone: telephone.trim() || null,
-          email: email.trim() || null,
-          commune,
-        });
+      const { error: errProf } = await supabase.from("profiles").upsert({
+        id: userId,
+        role: roleCible,
+        type_compte: typeCompte,
+        nom_complet: nomComplet.trim(),
+        telephone: telephone.trim() || null,
+        email: email.trim() || null,
+        commune,
+      });
 
       if (errProf) throw errProf;
 
@@ -236,6 +235,22 @@ export default function ProfilPage() {
     );
   }
 
+  if (configManquante) {
+    return (
+      <div className="min-h-dvh bg-[#F8F7FC] flex items-center justify-center p-4 pb-20">
+        <div className="w-full max-w-[420px] bg-white rounded-3xl border border-amber-200 p-6 text-center space-y-2">
+          <p className="text-2xl">⚙️</p>
+          <h1 className="font-black text-base">Configuration Supabase manquante</h1>
+          <p className="text-xs text-gray-600">
+            Vérifiez <code>NEXT_PUBLIC_SUPABASE_URL</code> et{" "}
+            <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> dans les variables d&apos;environnement.
+          </p>
+        </div>
+        <BottomNav active="compte" />
+      </div>
+    );
+  }
+
   if (!userId) {
     return (
       <div className="min-h-dvh bg-[#F8F7FC] flex items-center justify-center p-4 pb-20">
@@ -276,7 +291,6 @@ export default function ProfilPage() {
           </button>
         </header>
 
-        {/* Raccourcis utiles */}
         <div className="grid grid-cols-3 gap-2">
           <Link
             href="/profil/favoris"
